@@ -384,6 +384,8 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     parse_attribute("promotionPieceTypes", v->promotionPieceTypes[BLACK], v->pieceToChar);
     parse_attribute("promotionPieceTypesWhite", v->promotionPieceTypes[WHITE], v->pieceToChar);
     parse_attribute("promotionPieceTypesBlack", v->promotionPieceTypes[BLACK], v->pieceToChar);
+    parse_attribute("variantSides", v->variantSides);
+    parse_attribute("variantSidePromotionPieceTypes", v->variantSidePromotionPieceTypes, v->pieceToChar);
     parse_attribute("sittuyinPromotion", v->sittuyinPromotion);
     // promotion limit
     const auto& it_prom_limit = config.find("promotionLimit");

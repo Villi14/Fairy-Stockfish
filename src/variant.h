@@ -122,6 +122,13 @@ struct Variant {
   // game end
   PieceSet nMoveRuleTypes[COLOR_NB] = {piece_set(PAWN), piece_set(PAWN)};
   int nMoveRule = 50;
+  // Maharajah's per-side rules: FEN fields 7 (V/v: the sides playing variant rules) and
+  // 8 (squares of their pawns that may still double-step). A variant side never castles,
+  // double-steps only the pawns of field 8 (each once, from any rank) and may also promote
+  // to variantSidePromotionPieceTypes; the n-move rule and insufficient material apply
+  // only to positions with chess pieces alone.
+  bool variantSides = false;
+  PieceSet variantSidePromotionPieceTypes = NO_PIECE_SET;
   int nFoldRule = 3;
   Value nFoldValue = VALUE_DRAW;
   bool nFoldValueAbsolute = false;
@@ -211,6 +218,7 @@ struct Variant {
       // erase from promotion types to ensure consistency
       promotionPieceTypes[WHITE] &= ~piece_set(pt);
       promotionPieceTypes[BLACK] &= ~piece_set(pt);
+      variantSidePromotionPieceTypes &= ~piece_set(pt);
   }
 
   void reset_pieces() {
@@ -220,6 +228,7 @@ struct Variant {
       // clear promotion types to ensure consistency
       promotionPieceTypes[WHITE] = NO_PIECE_SET;
       promotionPieceTypes[BLACK] = NO_PIECE_SET;
+      variantSidePromotionPieceTypes = NO_PIECE_SET;
   }
 
   // Reset values that always need to be redefined

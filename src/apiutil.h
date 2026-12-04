@@ -365,6 +365,10 @@ inline const std::string move_to_san(Position& pos, Move m, Notation n) {
 
 inline bool has_insufficient_material(Color c, const Position& pos) {
 
+    // Maharajah's per-side rules: only positions with chess pieces alone
+    if (!pos.standard_rules())
+        return false;
+
     // Other win rules
     if (   pos.captures_to_hand()
         || pos.free_drops()
@@ -1018,6 +1022,20 @@ inline FenValidation validate_fen(const std::string& fen, const Variant* v, bool
 
     std::vector<std::string> fenParts = get_fen_parts(fen, ' ');
     std::vector<std::string> startFenParts = get_fen_parts(v->startFen, ' ');
+
+    // Maharajah's per-side rules: fields 7 (variant sides) and 8 (unmoved pawns), checked
+    // here and set aside for the checks of the first six
+    if (v->variantSides && fenParts.size() > 6)
+    {
+        if (   fenParts.size() > 8
+            || fenParts[6].find_first_not_of("Vv-") != std::string::npos
+            || (fenParts.size() == 8 && fenParts[7].find_first_not_of("abcdefghijkl0123456789-") != std::string::npos))
+        {
+            std::cerr << "Invalid variant sides or unmoved pawns: '" << fenParts[6] << "'." << std::endl;
+            return FEN_INVALID_NB_PARTS;
+        }
+        fenParts.resize(6);
+    }
 
     // check for number of parts
     const unsigned int maxNumberFenParts = 6 + v->checkCounting;

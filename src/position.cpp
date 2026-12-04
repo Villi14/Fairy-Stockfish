@@ -527,6 +527,37 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
       gamePly = std::max(2 * (gamePly - 1), 0) + (sideToMove == BLACK);
   }
 
+  // 7-8. Maharajah's per-side rules: the sides playing variant rules ("V", "v", "Vv" or
+  // "-"; without the field, a side holding a non-chess piece) and the squares of their
+  // pawns that may still double-step ("a3c3e3" or "-")
+  if (var->variantSides)
+  {
+      const Bitboard chessPieces =  pieces(PAWN, KNIGHT) | pieces(BISHOP, ROOK) | pieces(QUEEN, KING);
+      standardRules = !(pieces() & ~chessPieces);
+      std::string sides, unmoved;
+      ss >> std::skipws >> sides >> unmoved;
+      for (Color c : {WHITE, BLACK})
+          variantSide[c] = sides.empty() ? bool(pieces(c) & ~chessPieces)
+                                         : sides.find(c == WHITE ? 'V' : 'v') != std::string::npos;
+      for (size_t i = 0; i + 1 < unmoved.size(); )
+      {
+          const char f = unmoved[i++];
+          int r = 0;
+          while (i < unmoved.size() && isdigit(unmoved[i]))
+              r = 10 * r + (unmoved[i++] - '0');
+          if (f >= 'a' && f <= 'a' + max_file() && r >= 1 && r <= max_rank() + 1)
+              st->unmovedPawns |= make_square(File(f - 'a'), Rank(r - 1));
+      }
+      for (Color c : {WHITE, BLACK})
+          if (variantSide[c])
+              // a variant side never castles
+              st->castlingRights &= ~(c & ANY_CASTLING);
+          else
+              // a classic side's pawns double-step by rank
+              st->unmovedPawns &= ~pieces(c);
+      st->unmovedPawns &= pieces(PAWN);
+  }
+
   // counting rules
   if (st->countingLimit && st->rule50)
   {
@@ -844,6 +875,29 @@ string Position::fen(bool sfen, bool showPromoted, int countStarted, std::string
       ss << st->rule50;
 
   ss << " " << 1 + (gamePly - (sideToMove == BLACK)) / 2;
+
+  // Maharajah's per-side rules: field 7, and field 8 when a side plays variant rules
+  // (squares from the last rank down, as Maharajah writes them)
+  if (var->variantSides)
+  {
+      ss << " ";
+      if (!variantSide[WHITE] && !variantSide[BLACK])
+          ss << "-";
+      else
+      {
+          if (variantSide[WHITE])
+              ss << "V";
+          if (variantSide[BLACK])
+              ss << "v";
+          ss << " ";
+          if (!st->unmovedPawns)
+              ss << "-";
+          for (Rank r = max_rank(); r >= RANK_1; --r)
+              for (File f = FILE_A; f <= max_file(); ++f)
+                  if (st->unmovedPawns & make_square(f, r))
+                      ss << UCI::square(*this, make_square(f, r));
+      }
+  }
 
   return ss.str();
 }
@@ -2124,6 +2178,14 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
           st->gatesBB[them] ^= to;
       if (seirawan_gating() && count_in_hand(us, ALL_PIECES) == 0 && !captures_to_hand())
           st->gatesBB[us] = 0;
+  }
+
+  // A pawn that moves or is captured loses its double step (variantSides)
+  if (st->unmovedPawns)
+  {
+      if (is_ok(from))
+          st->unmovedPawns &= ~square_bb(from);
+      st->unmovedPawns &= ~square_bb(to);
   }
 
   // Remove king leaping right when aimed by a rook

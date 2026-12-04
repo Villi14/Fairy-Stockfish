@@ -56,6 +56,7 @@ struct StateInfo {
   Square castlingKingSquare[COLOR_NB];
   Bitboard wallSquares;
   Bitboard gatesBB[COLOR_NB];
+  Bitboard unmovedPawns; // variantSides: pawns of variant sides that may double-step
 
   // Not copied when making a move (will be recomputed anyhow)
   Key        key;
@@ -132,6 +133,8 @@ public:
   Square promotion_square(Color c, Square s) const;
   PieceType main_promotion_pawn_type(Color c) const;
   PieceSet promotion_piece_types(Color c) const;
+  bool variant_side(Color c) const;
+  bool standard_rules() const;
   bool sittuyin_promotion() const;
   int promotion_limit(PieceType pt) const;
   PieceType promoted_piece_type(PieceType pt) const;
@@ -380,6 +383,10 @@ private:
   const Variant* var;
   bool tsumeMode;
   bool chess960;
+  // variantSides: the sides playing variant rules (FEN field 7), and whether the position
+  // started with chess pieces alone (the n-move rule and insufficient material apply)
+  bool variantSide[COLOR_NB];
+  bool standardRules;
   int pieceCountInHand[COLOR_NB][PIECE_TYPE_NB];
   int virtualPieces;
   Bitboard promotedPieces;
@@ -465,7 +472,18 @@ inline PieceType Position::main_promotion_pawn_type(Color c) const {
 
 inline PieceSet Position::promotion_piece_types(Color c) const {
   assert(var != nullptr);
-  return var->promotionPieceTypes[c];
+  return variant_side(c) ? var->promotionPieceTypes[c] | var->variantSidePromotionPieceTypes
+                         : var->promotionPieceTypes[c];
+}
+
+inline bool Position::variant_side(Color c) const {
+  assert(var != nullptr);
+  return var->variantSides && variantSide[c];
+}
+
+inline bool Position::standard_rules() const {
+  assert(var != nullptr);
+  return !var->variantSides || standardRules;
 }
 
 inline bool Position::sittuyin_promotion() const {
@@ -525,7 +543,8 @@ inline EndgameEval Position::endgame_eval() const {
 
 inline Bitboard Position::double_step_region(Color c) const {
   assert(var != nullptr);
-  return var->doubleStepRegion[c];
+  // a variant side's pawns double-step from where they started, once each
+  return variant_side(c) ? st->unmovedPawns & pieces(c, PAWN) : var->doubleStepRegion[c];
 }
 
 inline Bitboard Position::triple_step_region(Color c) const {
@@ -900,7 +919,7 @@ inline bool Position::makpong() const {
 
 inline int Position::n_move_rule() const {
   assert(var != nullptr);
-  return var->nMoveRule;
+  return standard_rules() ? var->nMoveRule : 0;
 }
 
 inline int Position::n_fold_rule() const {
