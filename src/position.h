@@ -387,6 +387,9 @@ private:
   // started with chess pieces alone (the n-move rule and insufficient material apply)
   bool variantSide[COLOR_NB];
   bool standardRules;
+  // promotionsInFen: each side's promotion choices, when the FEN gives them
+  bool fenPromotions;
+  PieceSet fenPromotionPieceTypes[COLOR_NB];
   int pieceCountInHand[COLOR_NB][PIECE_TYPE_NB];
   int virtualPieces;
   Bitboard promotedPieces;
@@ -472,7 +475,8 @@ inline PieceType Position::main_promotion_pawn_type(Color c) const {
 
 inline PieceSet Position::promotion_piece_types(Color c) const {
   assert(var != nullptr);
-  return variant_side(c) ? var->promotionPieceTypes[c] | var->variantSidePromotionPieceTypes
+  return fenPromotions   ? fenPromotionPieceTypes[c]
+       : variant_side(c) ? var->promotionPieceTypes[c] | var->variantSidePromotionPieceTypes
                          : var->promotionPieceTypes[c];
 }
 
@@ -483,7 +487,7 @@ inline bool Position::variant_side(Color c) const {
 
 inline bool Position::standard_rules() const {
   assert(var != nullptr);
-  return !var->variantSides || standardRules;
+  return !(var->variantSides || var->chessOnlyDrawRules) || standardRules;
 }
 
 inline bool Position::sittuyin_promotion() const {
@@ -544,7 +548,8 @@ inline EndgameEval Position::endgame_eval() const {
 inline Bitboard Position::double_step_region(Color c) const {
   assert(var != nullptr);
   // a variant side's pawns double-step from where they started, once each
-  return variant_side(c) ? st->unmovedPawns & pieces(c, PAWN) : var->doubleStepRegion[c];
+  // unmovedPawnChar: only the pawns written with that letter, from where they stand
+  return var->unmovedPawnChar || variant_side(c) ? st->unmovedPawns & pieces(c, PAWN) : var->doubleStepRegion[c];
 }
 
 inline Bitboard Position::triple_step_region(Color c) const {

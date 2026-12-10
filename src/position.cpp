@@ -325,6 +325,14 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
           ++sq;
       }
 
+      // A pawn that has not moved yet (unmovedPawnChar)
+      else if (var->unmovedPawnChar && char(tolower(token)) == var->unmovedPawnChar)
+      {
+          put_piece(make_piece(islower(token) ? BLACK : WHITE, PAWN), sq);
+          st->unmovedPawns |= sq;
+          ++sq;
+      }
+
       else if ((idx = piece_to_char().find(token)) != string::npos || (idx = piece_to_char_synonyms().find(token)) != string::npos)
       {
           if (ss.peek() == '~')
@@ -558,6 +566,24 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
       st->unmovedPawns &= pieces(PAWN);
   }
 
+  // chessOnlyDrawRules: whether the position holds chess pieces alone
+  if (var->chessOnlyDrawRules)
+      standardRules = !(pieces() & ~(pieces(PAWN, KNIGHT) | pieces(BISHOP, ROOK) | pieces(QUEEN, KING)));
+
+  // promotionsInFen: each side's promotion choices ("QRBNACMqrbn", "-" for none)
+  if (var->promotionsInFen)
+  {
+      std::string promotions;
+      ss >> std::skipws >> promotions;
+      if (!promotions.empty())
+      {
+          fenPromotions = true;
+          for (char ch : promotions)
+              if ((idx = piece_to_char().find(ch)) != string::npos)
+                  fenPromotionPieceTypes[color_of(Piece(idx))] |= type_of(Piece(idx));
+      }
+  }
+
   // counting rules
   if (st->countingLimit && st->rule50)
   {
@@ -759,6 +785,10 @@ string Position::fen(bool sfen, bool showPromoted, int countStarted, std::string
               else if (unpromoted_piece_on(make_square(f, r)))
                   // Promoted shogi pieces, e.g., +r for dragon
                   ss << "+" << piece_to_char()[unpromoted_piece_on(make_square(f, r))];
+              else if (var->unmovedPawnChar && (st->unmovedPawns & make_square(f, r)))
+                  // A pawn that has not moved yet
+                  ss << char(color_of(piece_on(make_square(f, r))) == WHITE ? toupper(var->unmovedPawnChar)
+                                                                           : var->unmovedPawnChar);
               else
               {
                   ss << piece_to_char()[piece_on(make_square(f, r))];
@@ -875,6 +905,16 @@ string Position::fen(bool sfen, bool showPromoted, int countStarted, std::string
       ss << st->rule50;
 
   ss << " " << 1 + (gamePly - (sideToMove == BLACK)) / 2;
+
+  // promotionsInFen: each side's promotion choices
+  if (var->promotionsInFen)
+  {
+      std::string promotions;
+      for (Color c : {WHITE, BLACK})
+          for (PieceSet ps = promotion_piece_types(c); ps;)
+              promotions += piece_to_char()[make_piece(c, pop_lsb(ps))];
+      ss << " " << (promotions.empty() ? "-" : promotions);
+  }
 
   // Maharajah's per-side rules: field 7, and field 8 when a side plays variant rules
   // (squares from the last rank down, as Maharajah writes them)

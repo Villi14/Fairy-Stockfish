@@ -386,6 +386,10 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     parse_attribute("promotionPieceTypesBlack", v->promotionPieceTypes[BLACK], v->pieceToChar);
     parse_attribute("variantSides", v->variantSides);
     parse_attribute("variantSidePromotionPieceTypes", v->variantSidePromotionPieceTypes, v->pieceToChar);
+    parse_attribute("unmovedPawnChar", v->unmovedPawnChar);
+    v->unmovedPawnChar = char(tolower(v->unmovedPawnChar));
+    parse_attribute("promotionsInFen", v->promotionsInFen);
+    parse_attribute("chessOnlyDrawRules", v->chessOnlyDrawRules);
     parse_attribute("sittuyinPromotion", v->sittuyinPromotion);
     // promotion limit
     const auto& it_prom_limit = config.find("promotionLimit");

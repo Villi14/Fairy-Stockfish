@@ -1037,6 +1037,23 @@ inline FenValidation validate_fen(const std::string& fen, const Variant* v, bool
         fenParts.resize(6);
     }
 
+    // promotionsInFen: the field of promotion choices, checked here and set aside
+    if (v->promotionsInFen && fenParts.size() > 6)
+    {
+        if (fenParts.size() > 7 || (fenParts[6] != "-" && fenParts[6].find_first_not_of(v->pieceToChar) != std::string::npos))
+        {
+            std::cerr << "Invalid promotion choices: '" << fenParts[6] << "'." << std::endl;
+            return FEN_INVALID_NB_PARTS;
+        }
+        fenParts.resize(6);
+    }
+
+    // unmovedPawnChar: an unmoved pawn is checked as a pawn
+    if (v->unmovedPawnChar && !fenParts.empty())
+        for (char& ch : fenParts[0])
+            if (char(tolower(ch)) == v->unmovedPawnChar)
+                ch = v->pieceToChar[make_piece(isupper(ch) ? WHITE : BLACK, PAWN)];
+
     // check for number of parts
     const unsigned int maxNumberFenParts = 6 + v->checkCounting;
     if (fenParts.size() < 1 || fenParts.size() > maxNumberFenParts)

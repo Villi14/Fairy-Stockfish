@@ -129,6 +129,16 @@ struct Variant {
   // only to positions with chess pieces alone.
   bool variantSides = false;
   PieceSet variantSidePromotionPieceTypes = NO_PIECE_SET;
+  // A pawn that has not moved yet written with its own letter (H.G. Muller's idea), upper
+  // case for White and lower case for Black: it may double-step from wherever it stands,
+  // once, and is written as an ordinary pawn after it moves. With the letter set, no other
+  // pawn double-steps (doubleStepRegion is not used).
+  char unmovedPawnChar = 0;
+  // An extra FEN field after the move number with each side's promotion choices, e.g.
+  // "QRBNACMqrbn" ("-" for none); without it, promotionPieceTypes.
+  bool promotionsInFen = false;
+  // The n-move rule and insufficient material only for positions of chess pieces alone.
+  bool chessOnlyDrawRules = false;
   int nFoldRule = 3;
   Value nFoldValue = VALUE_DRAW;
   bool nFoldValueAbsolute = false;
