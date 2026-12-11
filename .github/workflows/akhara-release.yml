@@ -1,0 +1,86 @@
+name: Akhara release
+
+# Binaries of this fork for Akhara's tests (github.com/Villi14/akhara, tools/full_test.sh):
+# large boards and all variants (largeboards=yes all=yes), with the fork's per-side rules
+# (variantSides) and H.G. Muller's notation (unmovedPawnChar). Pushing a tag akhara-*
+# builds them and publishes a release; run by hand, they stay the run's artifacts.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["akhara-*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: linux-x64, arch: x86-64-modern, comp: gcc }
+          - { os: ubuntu-24.04, target: linux-x64-avx2, arch: x86-64-avx2, comp: gcc }
+          - { os: macos-15, target: macos-arm64, arch: apple-silicon, comp: clang }
+          - { os: macos-15-intel, target: macos-x64, arch: x86-64-modern, comp: clang }
+          - { os: windows-2022, target: windows-x64, arch: x86-64-modern, comp: mingw }
+          - { os: windows-2022, target: windows-x64-avx2, arch: x86-64-avx2, comp: mingw }
+    runs-on: ${{ matrix.os }}
+    steps:
+      # all=yes with large boards needs more memory than the Windows runner has (as in release.yml)
+      - uses: al-cheb/configure-pagefile-action@v1.5
+        if: runner.os == 'Windows'
+        with:
+          minimum-size: 16GB
+          maximum-size: 16GB
+          disk-root: "C:"
+
+      - uses: actions/checkout@v7
+
+      - name: make
+        shell: bash
+        run: |
+          cd src
+          make -j build COMP=${{ matrix.comp }} ARCH=${{ matrix.arch }} largeboards=yes all=yes
+          exe=stockfish; [[ "${{ runner.os }}" == Windows ]] && exe=stockfish.exe
+          strip "$exe"
+          # the variants the tests use must be there
+          printf 'uci\nquit\n' | "./$exe" | grep -E "^id name|UCI_Variant" | cut -c1-120
+
+      - name: Package
+        shell: bash
+        run: |
+          name=fairy-stockfish-akhara-${{ matrix.target }}
+          mkdir -p "dist/$name"
+          if [[ "${{ runner.os }}" == Windows ]]; then
+            cp src/stockfish.exe "dist/$name/fairy-stockfish.exe"
+            cp Copying.txt "dist/$name/"
+            (cd dist && 7z a -tzip "$name.zip" "$name" >/dev/null)
+          else
+            cp src/stockfish "dist/$name/fairy-stockfish"
+            cp Copying.txt "dist/$name/"
+            tar -C dist -czf "dist/$name.tar.gz" "$name"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/akhara-')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "Fairy-Stockfish for Akhara ($GITHUB_REF_NAME)" \
+            --notes "Akhara's fork of Fairy-Stockfish at ${GITHUB_SHA::9} (branch unmoved-pawns): largeboards=yes all=yes, with variantSides, unmovedPawnChar, promotionsInFen and chessOnlyDrawRules. Built for Akhara's tests (https://github.com/Villi14/akhara, tools/full_test.sh). GPL-3.0, source at this tag."
